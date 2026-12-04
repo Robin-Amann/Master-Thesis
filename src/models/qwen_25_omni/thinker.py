@@ -7,7 +7,7 @@ from transformers.modeling_outputs import BaseModelOutputWithPast
 
 from transformers.models.qwen2_5_omni.configuration_qwen2_5_omni import Qwen2_5OmniTextConfig
 from transformers.models.qwen2_5_omni.modeling_qwen2_5_omni import Qwen2_5OmniThinkerTextModel, logger, create_sliding_window_causal_mask
-
+from src.utils.utils import nested_type
 from src.utils.logger import logger as my_logger
 from transformers import PreTrainedConfig
 from typing import Callable

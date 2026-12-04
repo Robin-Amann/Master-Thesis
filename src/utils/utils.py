@@ -133,6 +133,7 @@ def get_video_length(path: str) :
 
 
 def nested_type(obj):
+    
     if isinstance(obj, torch.Tensor):
         return f"tensor[{list(obj.shape)}]"
 
@@ -154,7 +155,11 @@ def nested_type(obj):
             for k, v in obj.items()
         ) + ">"
 
-    return type(obj).__name__
+    try :
+        return str(obj)
+    except Exception :
+        return type(obj).__name__
+    
 
 
 def shrink_attention_tensor(x: torch.Tensor, n_text_start: int, n_video: int, n_text_end: int, factor: int, reduction: Literal["mean", "max", "sum"] = "mean"):

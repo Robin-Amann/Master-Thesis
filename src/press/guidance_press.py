@@ -26,6 +26,7 @@ class GuidancePress(BasePress):
         assert self.layer_cutoff >= 0
         assert self.prompt_type in ("guidance", "query")
 
+
     def _reconstruct_queries(
         self,
         module: nn.Module,
@@ -193,20 +194,21 @@ class GuidancePress(BasePress):
 
         hidden_states: torch.Tensor = kwargs["hidden_states"]   # [B, N, d]     d = H * d_head
         cache: DynamicCache = kwargs["past_key_values"]
-        cache_layer = cache.layers[module.layer_idx]
+        idx: int = module.layer_idx
+        cache_layer = cache.layers[idx]
         q_len = hidden_states.shape[1]
 
         if cache is None:
             raise ValueError("GuidancePress requires a mutable KV cache.")
 
         # Don't compress after pre-filling
-        # if module.layer_idx == 0 or module.layer_idx == 20 : 
-        #     print(module.layer_idx, "kwargs[cache_position]", kwargs["cache_position"])
-        #     print(module.layer_idx, "q_len", q_len)
         if not is_prefilling(kwargs["cache_position"], q_len):  # not (cache_position[-1] + 1 == q_len)
+            if idx == 0:
+                print("forward hook")
+                print("not prefilling")
             return output
 
-        keys, values = extract_keys_and_values(cache, module.layer_idx)
+        keys, values = extract_keys_and_values(cache, idx)
         # same thing really
         # keys: torch.Tensor = cache_layer.keys       # [B, kv_heads, N, d_head]
         # values: torch.Tensor = cache_layer.values   # [B, kv_heads, N, d_head]
@@ -216,11 +218,16 @@ class GuidancePress(BasePress):
             raise ValueError("KV cache is empty. Need to prefill with guidance prompt before query")
 
         # print("compress layer", module.layer_idx)
-        if module.layer_idx == 0 or module.layer_idx == 20 :
-            print(module.layer_idx, keys.shape)
+        if idx == 0:
+            print("forward hook")
+            print(hidden_states.shape, keys.shape)
+            print(keys[0, 0, -40:, 0].tolist())
+
         keys, values = self.compress(module, hidden_states, keys, values, output[1], kwargs)
-        if module.layer_idx == 0 or module.layer_idx == 20 :
-                print("-", keys.shape)
+
+        if idx == 0:
+            print(keys.shape)
+            print("end forward")
         # this does the base press forward hook
         # if isinstance(cache, QuantizedCache):
         #     cache_layer._quantized_keys = cache_layer._quantize(keys, axis=cache_layer.axis_key)
@@ -237,4 +244,3 @@ class GuidancePress(BasePress):
         cache_layer.values = values
 
         return output
-
