@@ -184,39 +184,6 @@ class QwenOmniAdapter(ModelAdapter):
         return outputs
 
 
-
-        # def causal_mask(kv_len, q, dtype, device):
-        #     # all q new tokens see every cached token, and are causal among themselves
-        #     m_attentions = torch.zeros(q, kv_len, dtype=dtype, device=device) # shouldn't they be 1?
-        #     new_attentions = torch.full((q, q), torch.finfo(dtype).min, dtype=dtype, device=device).triu(1)
-        #     print("m", m_attentions)
-        #     print("new", new_attentions)
-        #     m_attentions[:, -q:] = new_attentions
-        #     # e.g.
-        #     # [[[[0, 0, 0,  -inf, -inf],
-        #     #    [0, 0, 0,     0, -inf],
-        #     #    [0, 0, 0,     0,    0]]]]
-        #     return m_attentions[None, None] # add 2 new dimensions for batch and head
-
-        # dtype = inputs["attention_mask"].dtype
-        # masks = {
-        #     i: causal_mask((L_comp if i < press.layer_cutoff else L_full) + q, q, dtype, self.device) 
-        #     for i, _ in enumerate(self.thinker.model.layers)
-        # }
-
-        # def make_pre_hook(i):
-        #     def hook(module, args, kwargs):
-        #         kwargs["attention_mask"] = masks[i]
-        #         return args, kwargs
-        #     return hook
-
-        # handles = [
-        #     layer.register_forward_pre_hook(make_pre_hook(i), with_kwargs=True) 
-        #     for i, layer in enumerate(self.thinker.model.layers)
-        # ]
-
-
-
     @torch.inference_mode()
     def generate(
         self,
