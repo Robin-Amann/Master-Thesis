@@ -1,0 +1,5 @@
+cache_position: 
+- says which absolute slots those tokens occupy. 
+- The model trusts it and doesn't compare it with anything.
+(- It is used for the position (RoPE and the M-RoPE deltas) and for where to write in the cache.)
+

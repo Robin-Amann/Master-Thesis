@@ -10,7 +10,7 @@ from kvpress.utils import compute_n_kept
 from transformers.models.qwen2_5_omni.modeling_qwen2_5_omni import apply_multimodal_rotary_pos_emb
 from transformers import DynamicCache
 from kvpress.utils import extract_keys_and_values
-
+from transformers import Qwen2_5OmniThinkerForConditionalGeneration, PreTrainedModel
 
 @dataclass
 class GuidancePress(BasePress):
@@ -26,6 +26,51 @@ class GuidancePress(BasePress):
         assert self.layer_cutoff >= 0
         assert self.prompt_type in ("guidance", "query")
 
+    # def post_init_from_model(self, model: PreTrainedModel):
+    #     """
+    #     Optional method to initialize press parameters from the model
+    #     called when press(model) is called
+
+    #     register hooks to set correct attention masks
+    #     """
+    #     pass
+
+
+    def register_attn_mask_hooks(model: Qwen2_5OmniThinkerForConditionalGeneration) :
+        # def causal_mask(kv_len, q, dtype, device):
+        #     # all q new tokens see every cached token, and are causal among themselves
+        #     m_attentions = torch.zeros(q, kv_len, dtype=dtype, device=device) # shouldn't they be 1?
+        #     new_attentions = torch.full((q, q), torch.finfo(dtype).min, dtype=dtype, device=device).triu(1)
+        #     print("m", m_attentions)
+        #     print("new", new_attentions)
+        #     m_attentions[:, -q:] = new_attentions
+        #     # e.g.
+        #     # [[[[0, 0, 0,  -inf, -inf],
+        #     #    [0, 0, 0,     0, -inf],
+        #     #    [0, 0, 0,     0,    0]]]]
+        #     return m_attentions[None, None] # add 2 new dimensions for batch and head
+
+        # dtype = inputs["attention_mask"].dtype
+        # masks = {
+        #     i: causal_mask((L_comp if i < press.layer_cutoff else L_full) + q, q, dtype, self.device) 
+        #     for i, _ in enumerate(self.thinker.model.layers)
+        # }
+
+        # def make_pre_hook(i):
+        #     def hook(module, args, kwargs):
+        #         kwargs["attention_mask"] = masks[i]
+        #         return args, kwargs
+        #     return hook
+
+        # handles = [
+        #     layer.register_forward_pre_hook(make_pre_hook(i), with_kwargs=True) 
+        #     for i, layer in enumerate(self.thinker.model.layers)
+        # ]
+        pass
+
+    
+    def deregister_attn_mask_hooks() :
+        pass
 
     def _reconstruct_queries(
         self,
@@ -202,10 +247,7 @@ class GuidancePress(BasePress):
             raise ValueError("GuidancePress requires a mutable KV cache.")
 
         # Don't compress after pre-filling
-        if not is_prefilling(kwargs["cache_position"], q_len):  # not (cache_position[-1] + 1 == q_len)
-            if idx == 0:
-                print("forward hook")
-                print("not prefilling")
+        if q_len <= 1 :
             return output
 
         keys, values = extract_keys_and_values(cache, idx)
@@ -218,16 +260,9 @@ class GuidancePress(BasePress):
             raise ValueError("KV cache is empty. Need to prefill with guidance prompt before query")
 
         # print("compress layer", module.layer_idx)
-        if idx == 0:
-            print("forward hook")
-            print(hidden_states.shape, keys.shape)
-            print(keys[0, 0, -40:, 0].tolist())
 
         keys, values = self.compress(module, hidden_states, keys, values, output[1], kwargs)
 
-        if idx == 0:
-            print(keys.shape)
-            print("end forward")
         # this does the base press forward hook
         # if isinstance(cache, QuantizedCache):
         #     cache_layer._quantized_keys = cache_layer._quantize(keys, axis=cache_layer.axis_key)

@@ -1,0 +1,70 @@
+
+
+cache = thinker(context, use_cahce)   | context contains media
+
+cache = thinker(context || guidance, cache, use_cache)
+
+answer thinker.generate()
+
+
+
+forward(input_ids, attention_mask, use_cache, position_ids, cache_position, pask_key_values, return_dict)
+- cache = model(context) or cache = model(context || prompt)
+  - input_ids: ids for input 
+  - attention_mask: mask for input
+  - use_cache: True
+- cache = model(context_cache, prompt) (prompt can't contain media)
+  - input_ids: ids for prompt
+  - attention_mask: mask for prompt and context
+  - use_cache: True
+  - position_ids: continued RoPE positions (optional)
+  - cache_position: [|context|, |context| + 1, ..., |context| + |prompt| - 1] (optional)
+  - pask_key_values: context_cache
+
+generate(input_ids, attention_mask, use_cache, position_ids, cache_position, pask_key_values, return_dict_in_generate)
+- answer = model.generate(context || prompt)
+  - input_ids: ids for input
+  - attention_mask: mask for input
+  - use_cache: True / False
+- answer = model.generate(context_cache, prompt)
+  - input_ids: ids for context and prompt
+  - attention_mask: mask for context and prompt
+  - use_cache: True
+  - position_ids: continued RoPE positions (optional)
+  - cache_position: [|context|, |context| + 1, ..., |context| + |prompt| - 1] (optional)
+  - pask_key_values: context_cache
+
+
+position_ids
+- if not provided position_ids are calculated based on rope_delta and |cache|
+
+
+cache = model(input)
+cache = model(context_cache, input)
+answer = model.generate(input)
+answer = model.generate(context_cache, input)
+
+- generate will remove first part that is already present in cache
+- first part will be used to create correct cache_position and position_ids
+
+
+
+
+cases:
+
+input = context OR context || guidance OR context || prompt
+cache = model(input)
+- use press as usual
+- since there is no previous cache there is no mismatch of cache_position or attention_mask
+
+cache = model(cache, guidance)
+- use press as usual
+- since it is a guidance prompt the cache is not compressed
+
+answer = model.generate(cache', prompt)
+- cache' is already compressed so generate will calculate position_ids and cache_position incorrectly
+- pass cache_position and position_ids (calculate on my own)
+- register pre_hooks to each layer
+  - calculate correct attention mask based on remaining tokens in this layer
+
+
