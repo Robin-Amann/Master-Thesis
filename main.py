@@ -16,7 +16,7 @@ from src.press.guidance_press import GuidancePress
 import kvpress
 
 
-# import transformers.models.qwen2_5_omni.modeling_qwen2_5_omni 
+from transformers.models.qwen2_5_omni.modeling_qwen2_5_omni import Qwen2_5OmniAttention
 # from transformers.generation.utils import GenerationMixin
 # GenerationMixin._sample
 
@@ -45,7 +45,7 @@ dataset = load_MVBench()
 entry = dataset[0]
 
 press = GuidancePress(
-    compression_ratio=0.5,
+    compression_ratio=0.0002,
     prompt_type="guidance",
     prompt_len=0,
     layer_cutoff=8,

@@ -25,6 +25,7 @@ class GuidancePress(BasePress):
         assert self.prompt_len >= 0
         assert self.layer_cutoff >= 0
         assert self.prompt_type in ("guidance", "query")
+        self.handles = []
 
     # def post_init_from_model(self, model: PreTrainedModel):
     #     """
@@ -36,40 +37,41 @@ class GuidancePress(BasePress):
     #     pass
 
 
-    def register_attn_mask_hooks(model: Qwen2_5OmniThinkerForConditionalGeneration) :
-        # def causal_mask(kv_len, q, dtype, device):
-        #     # all q new tokens see every cached token, and are causal among themselves
-        #     m_attentions = torch.zeros(q, kv_len, dtype=dtype, device=device) # shouldn't they be 1?
-        #     new_attentions = torch.full((q, q), torch.finfo(dtype).min, dtype=dtype, device=device).triu(1)
-        #     print("m", m_attentions)
-        #     print("new", new_attentions)
-        #     m_attentions[:, -q:] = new_attentions
-        #     # e.g.
-        #     # [[[[0, 0, 0,  -inf, -inf],
-        #     #    [0, 0, 0,     0, -inf],
-        #     #    [0, 0, 0,     0,    0]]]]
-        #     return m_attentions[None, None] # add 2 new dimensions for batch and head
+    def register_attn_mask_hooks(
+        self,
+        thinker: Qwen2_5OmniThinkerForConditionalGeneration, 
+        length_compressed: int,
+        length_full: int,
+        length_q: int
+    ) :
+        def causal_mask(kv_len, q, device):
+            mask = torch.tril(torch.ones(q, kv_len + q, dtype=torch.bool, device=device), diagonal=kv_len)
+            mask = mask.unsqueeze(0).unsqueeze(0)
+            return mask
 
-        # dtype = inputs["attention_mask"].dtype
-        # masks = {
-        #     i: causal_mask((L_comp if i < press.layer_cutoff else L_full) + q, q, dtype, self.device) 
-        #     for i, _ in enumerate(self.thinker.model.layers)
-        # }
+        masks = {
+            i: causal_mask((length_compressed if i < self.layer_cutoff else length_full), length_q, thinker.device) 
+            for i, _ in enumerate(thinker.model.layers)
+        }
 
-        # def make_pre_hook(i):
-        #     def hook(module, args, kwargs):
-        #         kwargs["attention_mask"] = masks[i]
-        #         return args, kwargs
-        #     return hook
+        def make_pre_hook(i):
+            def hook(module, args, kwargs):
+                if kwargs["attention_mask"] is None :
+                    return args, kwargs
+                print("before, after", kwargs["attention_mask"].shape, masks[i].shape)
+                kwargs["attention_mask"] = masks[i]
+                return args, kwargs
+            return hook
 
-        # handles = [
-        #     layer.register_forward_pre_hook(make_pre_hook(i), with_kwargs=True) 
-        #     for i, layer in enumerate(self.thinker.model.layers)
-        # ]
-        pass
+        handles = [
+            layer.self_attn.register_forward_pre_hook(make_pre_hook(i), with_kwargs=True) 
+            for i, layer in enumerate(thinker.model.layers)
+        ]
+        self.handles += handles
 
     
     def deregister_attn_mask_hooks() :
+
         pass
 
     def _reconstruct_queries(
@@ -150,6 +152,12 @@ class GuidancePress(BasePress):
 
         indices = scores.topk(n_kept, dim=-1).indices           # [B, kv_heads, C']         C' = C * compression_ratio
         indices = indices.sort(dim=-1).values                   # [B, kv_heads, C']
+        print("indices", indices.shape, indices)
+        mask = torch.ones(scores.shape, dtype=torch.bool, device=scores.device)
+        mask.scatter_(-1, indices, False)
+        excluded_indices = mask.nonzero(as_tuple=False)
+        print("Excluded indices:", excluded_indices)
+
         indices = indices.unsqueeze(-1).expand(-1, -1, -1, D)   # [B, kv_heads, C', d_head]
 
         keys = keys.gather(dim=2, index=indices).contiguous()

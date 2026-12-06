@@ -210,14 +210,17 @@ class QwenOmniAdapter(ModelAdapter):
             kwargs["attention_mask"] = torch.cat([cache_inputs["attention_mask"], inputs["attention_mask"]], dim=1)
 
             L_full = cache_inputs["input_ids"].shape[1]
-            # L_comp = cache.get_seq_length()
+            L_comp = cache.get_seq_length()
 
+            print("L full", L_full)
+            print("L comp", L_comp)
             kwargs["cache_position"] = torch.arange(L_full, L_full + q, device=self.device)
             # kwargs["position_ids"] = ... # see thinker.forward
 
             # register hooks because for a compressed cache, the attention mask is not correct. 
             # the model will use L_comp instead of L_full for the cached tokens. 
             # so we need to override the attention mask for each layer.
+            press.register_attn_mask_hooks(self.thinker, L_comp, L_full, q)
 
         if press is None :
             outputs: GenerateDecoderOnlyOutput = self.thinker.generate(**kwargs)
@@ -229,7 +232,7 @@ class QwenOmniAdapter(ModelAdapter):
         generated_ids: torch.Tensor = outputs.sequences[:, q:]  # new generated ids
         text: str = self.processor.batch_decode(
             generated_ids,
-            skip_special_tokens=True,
+            # skip_special_tokens=True,
             # clean_up_tokenization_spaces=False,
         )
 

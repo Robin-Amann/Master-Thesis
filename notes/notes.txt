@@ -6,6 +6,13 @@ cache = thinker(context || guidance, cache, use_cache)
 
 answer thinker.generate()
 
+Thinker.generate
+-> GenerationMixin.generate
+   -> Thinker.forward
+      -> ThinkerText.forward
+         -> DecoderLayer.forward
+            -> OmniAttention.forward -> pre_hook: if attention mask is not none add 1s block before so it spans over enough length
+               -> attention_interface -> kvpress has prehook here
 
 
 forward(input_ids, attention_mask, use_cache, position_ids, cache_position, pask_key_values, return_dict)
@@ -68,3 +75,60 @@ answer = model.generate(cache', prompt)
   - calculate correct attention mask based on remaining tokens in this layer
 
 
+
+
+
+compression 0, no hooks
+prefill
+0 OmniAttention
+dict<hidden_states: tensor[[1, 5075, 2048]], attention_mask: None, position_ids: None, cache_position: tensor[[5075]], position_embeddings: tuple<tensor[[3, 1, 5075, 128]], tensor[[3, 1, 5075, 128]]>>
+None
+tensor([   0,    1,    2,  ..., 5072, 5073, 5074], device='cuda:0')
+20 OmniAttention
+dict<hidden_states: tensor[[1, 5075, 2048]], attention_mask: None, position_ids: None, cache_position: tensor[[5075]], position_embeddings: tuple<tensor[[3, 1, 5075, 128]], tensor[[3, 1, 5075, 128]]>>
+None
+tensor([   0,    1,    2,  ..., 5072, 5073, 5074], device='cuda:0')
+
+generate
+0 OmniAttention
+dict<hidden_states: tensor[[1, 28, 2048]], attention_mask: tensor[[1, 1, 28, 5086]], position_ids: None, cache_position: tensor[[28]], position_embeddings: tuple<tensor[[3, 1, 28, 128]], tensor[[3, 1, 28, 128]]>>
+tensor([[[[ True,  True,  True,  ..., False, False, False],
+          [ True,  True,  True,  ..., False, False, False],
+          [ True,  True,  True,  ..., False, False, False],
+          ...,
+          [ True,  True,  True,  ...,  True, False, False],
+          [ True,  True,  True,  ...,  True,  True, False],
+          [ True,  True,  True,  ...,  True,  True,  True]]]], device='cuda:0')
+tensor([5058, 5059, 5060, 5061, 5062, 5063, 5064, 5065, 5066, 5067, 5068, 5069,
+        5070, 5071, 5072, 5073, 5074, 5075, 5076, 5077, 5078, 5079, 5080, 5081,
+        5082, 5083, 5084, 5085], device='cuda:0')
+20 OmniAttention
+dict<hidden_states: tensor[[1, 28, 2048]], attention_mask: tensor[[1, 1, 28, 5086]], position_ids: None, cache_position: tensor[[28]], position_embeddings: tuple<tensor[[3, 1, 28, 128]], tensor[[3, 1, 28, 128]]>>
+tensor([[[[ True,  True,  True,  ..., False, False, False],
+          [ True,  True,  True,  ..., False, False, False],
+          [ True,  True,  True,  ..., False, False, False],
+          ...,
+          [ True,  True,  True,  ...,  True, False, False],
+          [ True,  True,  True,  ...,  True,  True, False],
+          [ True,  True,  True,  ...,  True,  True,  True]]]], device='cuda:0')
+tensor([5058, 5059, 5060, 5061, 5062, 5063, 5064, 5065, 5066, 5067, 5068, 5069,
+        5070, 5071, 5072, 5073, 5074, 5075, 5076, 5077, 5078, 5079, 5080, 5081,
+        5082, 5083, 5084, 5085], device='cuda:0')
+0 OmniAttention
+dict<hidden_states: tensor[[1, 1, 2048]], attention_mask: None, position_ids: None, cache_position: tensor[[1]], position_embeddings: tuple<tensor[[3, 1, 1, 128]], tensor[[3, 1, 1, 128]]>>
+None
+tensor([5086], device='cuda:0')
+20 OmniAttention
+dict<hidden_states: tensor[[1, 1, 2048]], attention_mask: None, position_ids: None, cache_position: tensor[[1]], position_embeddings: tuple<tensor[[3, 1, 1, 128]], tensor[[3, 1, 1, 128]]>>
+None
+tensor([5086], device='cuda:0')
+0 OmniAttention
+dict<hidden_states: tensor[[1, 1, 2048]], attention_mask: None, position_ids: None, cache_position: tensor[[1]], position_embeddings: tuple<tensor[[3, 1, 1, 128]], tensor[[3, 1, 1, 128]]>>
+None
+tensor([5087], device='cuda:0')
+20 OmniAttention
+dict<hidden_states: tensor[[1, 1, 2048]], attention_mask: None, position_ids: None, cache_position: tensor[[1]], position_embeddings: tuple<tensor[[3, 1, 1, 128]], tensor[[3, 1, 1, 128]]>>
+None
+tensor([5087], device='cuda:0')
+
+compression 0.5, hooks
