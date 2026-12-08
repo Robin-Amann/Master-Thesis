@@ -5,21 +5,6 @@ import subprocess
 from typing import Literal
 
 def tensor_size(tensor: torch.Tensor, unit: str = "gb", output: str = "str", percision: int=3) -> str | float:
-    """
-    Return the memory size of a PyTorch tensor in the requested unit.
-
-    Units:
-        byte, kb, mb, gb
-
-    Uses binary units:
-        1 kb = 10^3 bytes
-        1 mb = 10^6 bytes
-        1 gb = 10^8 bytes
-
-    Output:
-        str: e.g. 1.5 gb
-        float: e.g. 1.5
-    """
     units = {
         "byte": 1,
         "kb": 10**3,
@@ -38,66 +23,6 @@ def tensor_size(tensor: torch.Tensor, unit: str = "gb", output: str = "str", per
         return f"{round(result, percision)} {unit}"
 
     return result
-
-
-def make_uniform_causal_tensor(L, H, N, device=None, dtype=torch.float32):
-    """
-    Returns a tensor of shape [L, H, N, N] where each [N, N] slice is:
-
-        [[1,    0,    0,   ...],
-         [1/2,  1/2,  0,   ...],
-         [1/3,  1/3,  1/3, ...],
-         ...
-        ]
-
-    All [L, H] slices are identical.
-    """
-    i = torch.arange(N, device=device)
-    mask = i[:, None] >= i[None, :]
-    
-    matrix = mask.to(dtype) / (i[:, None] + 1).to(dtype)
-    
-    return matrix.unsqueeze(0).unsqueeze(0).expand(L, H, N, N).clone()
-
-
-def make_random_row_stochastic_tensor(
-    L, H, M, N, device=None, dtype=torch.float32
-):
-    """
-    Returns a tensor of shape [L, H, M, N].
-
-    Each [M, N] matrix contains random nonnegative values,
-    with every row summing to 1.
-    """
-    x = torch.rand(L, H, M, N, device=device, dtype=dtype)
-    x = x / x.sum(dim=-1, keepdim=True)
-    return x
-
-
-def to_qwen_chat_messages(video: dict | None = None, text: str = "Describe this video."):
-    content = []
-    if video is None:
-        content.append({
-            "type": "video",
-            "video": "PLACEHOLDER",
-        })
-    else :
-        content.append({
-            "type": "video",
-            "video": f"file://{video['path'].resolve()}",
-            "fps": video["fps"],
-            "max_pixels": video["max_pixels"],
-        })
-
-    content.append({
-        "type": "text",
-        "text": text,
-    })
-
-    return [ {
-        "role": "user",
-        "content": content
-    } ]
 
 
 def load_config(path: str | Path) -> dict:
@@ -161,7 +86,6 @@ def nested_type(obj):
         return type(obj).__name__
     
 
-
 def shrink_attention_tensor(x: torch.Tensor, n_text_start: int, n_video: int, n_text_end: int, factor: int, reduction: Literal["mean", "max", "sum"] = "mean"):
 
     assert n_video % factor == 0, "b must be divisible by n"
@@ -204,7 +128,6 @@ def shrink_attention_tensor(x: torch.Tensor, n_text_start: int, n_video: int, n_
             result_row.append(cell)
         result.append(torch.cat(result_row, dim=3))    
     return torch.cat(result, dim=2)
-
 
 
 def join_attentions(attentions) :

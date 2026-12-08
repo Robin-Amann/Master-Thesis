@@ -45,7 +45,7 @@ dataset = load_MVBench()
 entry = dataset[0]
 
 press = GuidancePress(
-    compression_ratio=0.0002,
+    compression_ratio=0.5,
     prompt_type="guidance",
     prompt_len=0,
     layer_cutoff=8,
@@ -55,13 +55,7 @@ guidance_prompt = "<|im_start|>user\nDescribe what happend in this video.<|im_en
 
 print("Prefill:")
 messages, text, context_inputs = model.build_inputs(Message(video=Video(path=entry["video_path"], fps=1.0)))
-print("Context:", text)
-print(nested_type(context_inputs))
-# prefill_output = model.prefill(inputs=context_inputs)
-
 messages, text, guidance_inputs = model.build_inputs(Message(text=guidance_prompt), keep_system_message=False)
-print("Guidance:", text)
-print(nested_type(guidance_inputs))
 
 initial_inputs = context_inputs.copy()
 initial_inputs["input_ids"] = torch.cat([context_inputs["input_ids"], guidance_inputs["input_ids"]], dim=1)
@@ -73,12 +67,7 @@ prefill_output = model.prefill(inputs=initial_inputs, press=press)
 
 print("Generate:")
 messages, text, query_inputs = model.build_inputs(Message(text=entry["text"]), keep_system_message=False)
-print("Question:", text)
 
-# full_inputs = {
-#     "input_ids": torch.cat([context_inputs["input_ids"], query_inputs["input_ids"]], dim=1),
-#     "attention_mask": torch.cat([context_inputs["attention_mask"], query_inputs["attention_mask"]], dim=1),
-# }
 press.prompt_type = "query"
 press.prompt_len = query_inputs["input_ids"].shape[1]
 
@@ -89,4 +78,5 @@ generation_outputs, answer = model.generate(
     press=press,
     model_kwargs={"max_new_tokens": 128, "do_sample": False}
 )
+print("Question:", text)
 print("Answer:", answer)
