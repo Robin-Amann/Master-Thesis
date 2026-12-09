@@ -1,18 +1,17 @@
 
 from dataclasses import dataclass
 from typing import Literal
-
 import torch
 from torch import nn
-
-from kvpress.presses.base_press import BasePress, is_prefilling
+from kvpress.presses.base_press import BasePress
 from kvpress.utils import compute_n_kept
 from transformers.models.qwen2_5_omni.modeling_qwen2_5_omni import apply_multimodal_rotary_pos_emb
 from transformers import DynamicCache
 from kvpress.utils import extract_keys_and_values
-from transformers import Qwen2_5OmniThinkerForConditionalGeneration, PreTrainedModel
-from transformers.models.qwen2_5_omni.modeling_qwen2_5_omni import eager_attention_forward, repeat_kv
+from transformers import Qwen2_5OmniThinkerForConditionalGeneration
+from transformers.models.qwen2_5_omni.modeling_qwen2_5_omni import repeat_kv
 from contextlib import contextmanager
+from torch.utils.hooks import RemovableHandle
 
 
 @dataclass
@@ -28,50 +27,41 @@ class GuidancePress(BasePress):
         assert self.prompt_len >= 0
         assert self.layer_cutoff >= 0
         assert self.prompt_type in ("guidance", "query")
-        self.handles = []
 
 
-    # @contextmanager
-    # def __call__(self, model):
-    #     try :
-    #         super().__call__(model)
-    #         print("custom __call__")
-    #         yield
-    #     finally :
-    #         print("finally block")
-    #         pass
+    @contextmanager
+    def __call__(self, model: Qwen2_5OmniThinkerForConditionalGeneration, cache: DynamicCache = None, q_len: int = 0):
+        if cache is None or q_len == 0 :
+            with super().__call__(model) :
+                yield
+            return
+        
+        with super().__call__(model) :
+            def causal_mask(kv_len: int, q: int, device: torch.device) -> torch.Tensor :
+                mask = torch.tril(torch.ones(q, kv_len + q, dtype=torch.bool, device=device), diagonal=kv_len)
+                mask = mask.unsqueeze(0).unsqueeze(0)
+                return mask
 
-    # TODO: add deregister
-    def register_attn_mask_hooks(
-        self,
-        thinker: Qwen2_5OmniThinkerForConditionalGeneration, 
-        length_compressed: int,
-        length_full: int,
-        length_q: int
-    ) :
-        def causal_mask(kv_len, q, device):
-            mask = torch.tril(torch.ones(q, kv_len + q, dtype=torch.bool, device=device), diagonal=kv_len)
-            mask = mask.unsqueeze(0).unsqueeze(0)
-            return mask
-
-        masks = {
-            i: causal_mask((length_compressed if i < self.layer_cutoff else length_full), length_q, thinker.device) 
-            for i, _ in enumerate(thinker.model.layers)
-        }
-
-        def make_pre_hook(i):
-            def hook(module, args, kwargs):
-                if kwargs["attention_mask"] is None :
+            def make_pre_hook(mask):
+                def hook(module, args, kwargs):
+                    if kwargs["attention_mask"] is None :
+                        return args, kwargs
+                    kwargs["attention_mask"] = mask
                     return args, kwargs
-                kwargs["attention_mask"] = masks[i]
-                return args, kwargs
-            return hook
+                return hook
 
-        handles = [
-            layer.self_attn.register_forward_pre_hook(make_pre_hook(i), with_kwargs=True) 
-            for i, layer in enumerate(thinker.model.layers)
-        ]
-        self.handles += handles
+            masks: dict[int, torch.Tensor] = {}
+            hooks: list[RemovableHandle] = []
+            try :
+                for layer_idx, layer in enumerate(model.model.layers):
+                    layer_len = cache.get_seq_length(layer_idx)
+                    if layer_len not in masks :
+                        masks[layer_len] = causal_mask(layer_len, q_len, model.model.device) 
+                    hooks.append(layer.self_attn.register_forward_pre_hook(make_pre_hook(masks[layer_len]), with_kwargs=True))
+                yield
+            finally :
+                for forward_pre_hook in hooks:
+                    forward_pre_hook.remove()
 
 
     def _reconstruct_queries(

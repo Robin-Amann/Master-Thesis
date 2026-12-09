@@ -127,15 +127,6 @@ class QwenOmniAdapter(ModelAdapter):
             use_audio_in_video=use_audio_in_video,
         )
 
-        # position_ids, rope_deltas = self.hf_model.thinker.get_rope_index(
-        #     input_ids=inputs["input_ids"],
-        #     video_grid_thw=inputs.get("video_grid_thw", None),
-        #     attention_mask=inputs["attention_mask"],
-        #     second_per_grids=inputs.get("video_second_per_grid", None) 
-        # )
-        # position_ids = position_ids + position_offset
-        # inputs["position_ids"] = position_ids
-
         return move_inputs_to_device(inputs, self.device)
 
 
@@ -196,7 +187,7 @@ class QwenOmniAdapter(ModelAdapter):
         assert (cache is None and cache_inputs is None) or (cache is not None and cache_inputs is not None)
 
         model_kwargs = dict(model_kwargs or {})
-        _, q = inputs["input_ids"].shape
+        _, q_len = inputs["input_ids"].shape
 
         kwargs = inputs | {
             "use_cache": True,
@@ -205,31 +196,22 @@ class QwenOmniAdapter(ModelAdapter):
 
         if cache is not None :
             kwargs["past_key_values"] = cache
-
-            # kwargs["input_ids"] = torch.cat([cache_inputs["input_ids"], inputs["input_ids"]], dim=1)
             kwargs["attention_mask"] = torch.cat([cache_inputs["attention_mask"], inputs["attention_mask"]], dim=1)
-
             L_full = cache_inputs["input_ids"].shape[1]
-            L_comp = cache.get_seq_length()
+            # it is important that cache_position is set correctly
+            # I changed the forward method so the position_ids are calculated based on cache_position and not
+            # based on cache.get_seq_length()
+            kwargs["cache_position"] = torch.arange(L_full, L_full + q_len, device=self.device)
 
-            print("L full", L_full)
-            print("L comp", L_comp)
-            kwargs["cache_position"] = torch.arange(L_full, L_full + q, device=self.device)
-            # kwargs["position_ids"] = ... # see thinker.forward
-
-            # register hooks because for a compressed cache, the attention mask is not correct. 
-            # the model will use L_comp instead of L_full for the cached tokens. 
-            # so we need to override the attention mask for each layer.
-            press.register_attn_mask_hooks(self.thinker, L_comp, L_full, q)
 
         if press is None :
             outputs: GenerateDecoderOnlyOutput = self.thinker.generate(**kwargs)
         else :
-            with press(self.thinker):
+            with press(self.thinker, cache, q_len):
                 outputs: GenerateDecoderOnlyOutput = self.thinker.generate(**kwargs)
 
         # Qwen returns all tokens so remove input tokens        
-        generated_ids: torch.Tensor = outputs.sequences[:, q:]  # new generated ids
+        generated_ids: torch.Tensor = outputs.sequences[:, q_len:]  # new generated ids
         text: str = self.processor.batch_decode(
             generated_ids,
             # skip_special_tokens=True,
