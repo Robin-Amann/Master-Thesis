@@ -3,47 +3,40 @@ from datetime import datetime
 import json
 
 class ResultsWriter :
-    def __init__(self, directory: str | Path, metadata: dict | None, filename: str, prefix: str = "results"):
-        self.directory = Path(directory)
-        self.directory.mkdir(parents=True, exist_ok=True)
+    def __init__(self, file_path: str | Path, clear_existing_file: bool = False):
+        if type(file_path) == str :
+            file_path = Path(file_path)
 
-        self.prefix = prefix
-        self.file_index = 0
-        self.file = None
+        self.file_path = file_path
+        self._init_file(clear_existing_file)
 
-        self._open_new_file(metadata, filename)
-
-
-    def _open_new_file(self, filename: str | None = None) -> None:
-        """Create and open a new results file."""
-        if filename == None :
-            filename = f"{self.prefix}_{self.file_index:04d}.json"
-        self.file_index += 1
-
-        self.file = (self.directory / filename).open(mode="w", encoding="utf-8")
+    def _init_file(self, clear_existing_file: bool = False) -> None :
+        assert self.file_path.name.endswith(".json")
+        self.file_path.parent.mkdir(parents=True, exist_ok=True)
+            
+        with self.file_path.open("w+", encoding="utf-8") as file:
+            if file.read() == "" or clear_existing_file :
+                file.write("[]")
 
 
-    def write(self, results: dict, end: str = "\n") -> None:
+    def write(self, results: dict | list[dict]) -> None:
         """Append results to the current file."""
-        if self.file is None or self.file.closed:
-            raise RuntimeError("ResultsWriter is closed.")
+        if type(results) == dict :
+            results = [results]
 
-        print(json.dumps(results), end=end, file=self.file)
-        self.file.flush()
+        with self.file_path.open("r", encoding="utf-8") as file:
+            data = json.load(file)
 
+        data = data + results 
 
-    def close(self, next_filename: str | None = None) -> None:
-        """Close the current file and start a new one."""
-        if self.file is not None and not self.file.closed:
-            self.file.close()
-
-        self._open_new_file(next_filename)
+        with self.file_path.open("w", encoding="utf-8") as file:
+            json.dump(data, file, indent=4)
 
 
-    def finish(self) -> None:
-        """Close the writer without creating another file."""
-        if self.file is not None and not self.file.closed:
-            self.file.close()
+    def change_file(self, next_filename: str) -> None:
+        """Close the current file (and start a new one)."""
+        self.file_path = self.file_path.parent / next_filename
+        self._init_file()
 
 
     def __enter__(self):
@@ -51,4 +44,4 @@ class ResultsWriter :
 
 
     def __exit__(self, exc_type, exc_value, traceback):
-        self.finish()
+        self.close()

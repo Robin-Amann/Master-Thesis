@@ -57,7 +57,7 @@ class QwenOmniAdapter(ModelAdapter):
         )
 
         # if you use full model instead of only thinker use return_audio=False for generate(...)
-        self.hf_model = model
+        # self.hf_model = model
         self.thinker = model.thinker
         self.processor = processor
 
@@ -214,7 +214,7 @@ class QwenOmniAdapter(ModelAdapter):
         generated_ids: torch.Tensor = outputs.sequences[:, q_len:]  # new generated ids
         text: str = self.processor.batch_decode(
             generated_ids,
-            # skip_special_tokens=True,
+            skip_special_tokens=True,
             # clean_up_tokenization_spaces=False,
         )
 

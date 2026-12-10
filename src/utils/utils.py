@@ -1,8 +1,8 @@
 import torch
 from pathlib import Path
 import yaml
-import subprocess
 from typing import Literal
+import cv2
 
 def tensor_size(tensor: torch.Tensor, unit: str = "gb", output: str = "str", percision: int=3) -> str | float:
     units = {
@@ -46,14 +46,14 @@ def save_config(config: dict, output_dir: str):
 
 
 def get_video_length(path: str) :
-    duration = subprocess.check_output([
-        "ffprobe", "-v", "error",
-        "-show_entries", "format=duration",
-        "-of", "default=noprint_wrappers=1:nokey=1",
-        path
-    ])
+    video = cv2.VideoCapture(path)
+    fps = video.get(cv2.CAP_PROP_FPS)
+    frame_count = video.get(cv2.CAP_PROP_FRAME_COUNT)
 
-    duration = float(duration)
+    duration = frame_count / fps
+    print(f"Duration: {duration:.2f} seconds")
+    video.release()
+
     return duration
 
 
